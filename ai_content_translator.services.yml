@@ -16,6 +16,8 @@ services:
       - '@logger.channel.ai_content_translator'
       - '@theme_handler'
       - '@extension.list.theme'
+      - '@content_translation.manager'
+      - '@current_user'
 
   ai_content_translator.route_subscriber:
     class: Drupal\ai_content_translator\Routing\RouteSubscriber

@@ -3,6 +3,7 @@
 namespace Drupal\Tests\ai_content_translator\Unit;
 
 use Drupal\ai_content_translator\AiContentTranslator;
+use Drupal\content_translation\ContentTranslationManagerInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -15,6 +16,7 @@ use Drupal\Core\KeyValueStore\KeyValueStoreInterface;
 use Drupal\Core\Language\LanguageInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Logger\LoggerChannelInterface;
+use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\State\StateInterface;
 use Drupal\Tests\UnitTestCase;
 use Drupal\locale\StringStorageInterface;
@@ -44,6 +46,8 @@ class AiContentTranslatorTest extends UnitTestCase {
       $logger,
       $this->createMock(ThemeHandlerInterface::class),
       $this->createMock(ThemeExtensionList::class),
+      $this->createMock(ContentTranslationManagerInterface::class),
+      $this->createMock(AccountInterface::class),
     );
   }
 

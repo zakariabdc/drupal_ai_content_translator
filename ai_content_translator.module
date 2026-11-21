@@ -23,18 +23,39 @@
 function ai_content_translator_batch_node($nid, array $langs, $force, array &$context) {
   $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
   if ($node && $node->isTranslatable()) {
-    $translator = \Drupal::service('ai_content_translator.translator');
-    foreach ($langs as $lang) {
-      if ($force) {
-        $translator->translate($node, $lang, TRUE);
-      }
-      elseif (!$node->hasTranslation($lang)) {
-        $translator->translate($node, $lang);
-      }
-    }
+    _ai_content_translator_batch_entity($node, $langs, $force, $context);
   }
   $context['results']['count'] = ($context['results']['count'] ?? 0) + 1;
   $context['message'] = t('Translated node @nid', ['@nid' => $nid]);
+}
+
+/**
+ * Translates one entity into the languages the current user may write.
+ *
+ * Batches run for the user who started them, so every entity is checked
+ * here, whatever form or link started the batch.
+ *
+ * @param \Drupal\Core\Entity\ContentEntityInterface $entity
+ *   The entity.
+ * @param string[] $langs
+ *   Target langcodes.
+ * @param bool $force
+ *   When TRUE, overwrite existing translations (including human ones).
+ * @param array $context
+ *   Batch context.
+ */
+function _ai_content_translator_batch_entity($entity, array $langs, $force, array &$context) {
+  $translator = \Drupal::service('ai_content_translator.translator');
+  foreach ($langs as $lang) {
+    if (!$force && $entity->hasTranslation($lang)) {
+      continue;
+    }
+    if (!$translator->translationAccess($entity, $lang)->isAllowed()) {
+      $context['results']['denied'] = ($context['results']['denied'] ?? 0) + 1;
+      continue;
+    }
+    $translator->translate($entity, $lang, (bool) $force);
+  }
 }
 
 /**
@@ -52,15 +73,7 @@ function ai_content_translator_batch_node($nid, array $langs, $force, array &$co
 function ai_content_translator_batch_term($tid, array $langs, $force, array &$context) {
   $term = \Drupal::entityTypeManager()->getStorage('taxonomy_term')->load($tid);
   if ($term && $term->isTranslatable()) {
-    $translator = \Drupal::service('ai_content_translator.translator');
-    foreach ($langs as $lang) {
-      if ($force) {
-        $translator->translate($term, $lang, TRUE);
-      }
-      elseif (!$term->hasTranslation($lang)) {
-        $translator->translate($term, $lang);
-      }
-    }
+    _ai_content_translator_batch_entity($term, $langs, $force, $context);
   }
   $context['results']['count'] = ($context['results']['count'] ?? 0) + 1;
   $context['message'] = t('Translated term @tid', ['@tid' => $tid]);
@@ -75,7 +88,14 @@ function ai_content_translator_batch_term($tid, array $langs, $force, array &$co
  *   Batch context.
  */
 function ai_content_translator_batch_interface($lang, array &$context) {
-  \Drupal::service('ai_content_translator.translator')->translateInterface($lang);
+  $translator = \Drupal::service('ai_content_translator.translator');
+  // Interface strings show on every page, core keeps them behind their own
+  // permission.
+  if (!$translator->interfaceAccess()->isAllowed()) {
+    $context['results']['denied'] = ($context['results']['denied'] ?? 0) + 1;
+    return;
+  }
+  $translator->translateInterface($lang);
   $context['results']['count'] = ($context['results']['count'] ?? 0) + 1;
   $context['message'] = t('Translated interface into @lang', ['@lang' => $lang]);
 }
@@ -91,6 +111,13 @@ function ai_content_translator_batch_finished($success, $results, $operations) {
       'Translation finished: 1 item processed.',
       'Translation finished: @count items processed.'
     ));
+    if (!empty($results['denied'])) {
+      \Drupal::messenger()->addWarning(\Drupal::translation()->formatPlural(
+        $results['denied'],
+        '1 translation was skipped because you do not have access to it.',
+        '@count translations were skipped because you do not have access to them.'
+      ));
+    }
   }
   else {
     \Drupal::messenger()->addError(t('Translation finished with errors. Check the logs (ai_content_translator channel).'));

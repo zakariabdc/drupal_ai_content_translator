@@ -2,14 +2,34 @@
 
 namespace Drupal\ai_content_translator\Controller;
 
+use Drupal\ai_content_translator\AiContentTranslator;
+use Drupal\Core\Access\AccessResultInterface;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
 use Drupal\node\NodeInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Runs an AI translation for a single node from the translations overview.
  */
 class TranslateActionController extends ControllerBase {
+
+  public function __construct(
+    #[Autowire(service: 'ai_content_translator.translator')]
+    protected AiContentTranslator $translator,
+  ) {}
+
+  /**
+   * Checks access to translating one node into one language.
+   *
+   * @param \Drupal\node\NodeInterface $node
+   *   The node to translate.
+   * @param string $target
+   *   The target langcode.
+   */
+  public function access(NodeInterface $node, string $target): AccessResultInterface {
+    return $this->translator->translationAccess($node, $target);
+  }
 
   /**
    * Translates one node into a single target language, then redirects back.

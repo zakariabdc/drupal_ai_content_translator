@@ -21,6 +21,7 @@ ai_content_translator.node_translate:
     _title: 'AI translation'
   requirements:
     _permission: 'translate content with ai'
+    _custom_access: '\Drupal\ai_content_translator\Controller\TranslateActionController::access'
     _csrf_token: 'TRUE'
     node: \d+
   options:

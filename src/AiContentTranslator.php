@@ -2,8 +2,12 @@
 
 namespace Drupal\ai_content_translator;
 
+use Drupal\content_translation\ContentTranslationManagerInterface;
+use Drupal\Core\Access\AccessResult;
+use Drupal\Core\Access\AccessResultInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
+use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ThemeExtensionList;
 use Drupal\Core\Extension\ThemeHandlerInterface;
@@ -44,7 +48,37 @@ class AiContentTranslator {
     protected LoggerChannelInterface $logger,
     protected ThemeHandlerInterface $themeHandler,
     protected ThemeExtensionList $themeExtensionList,
+    protected ContentTranslationManagerInterface $contentTranslationManager,
+    protected AccountInterface $currentUser,
   ) {}
+
+  /**
+   * Checks if the current user may create or replace a translation.
+   *
+   * The same checks as core's own translation pages: the user must see the
+   * entity, and the content translation handler must allow the operation.
+   *
+   * @param \Drupal\Core\Entity\ContentEntityInterface $entity
+   *   The entity to translate.
+   * @param string $lang
+   *   The target langcode.
+   */
+  public function translationAccess(ContentEntityInterface $entity, string $lang): AccessResultInterface {
+    if (!$this->contentTranslationManager->isEnabled($entity->getEntityTypeId(), $entity->bundle())) {
+      return AccessResult::forbidden()->addCacheableDependency($entity);
+    }
+    $operation = $entity->hasTranslation($lang) ? 'update' : 'create';
+    $handler = $this->contentTranslationManager->getTranslationHandler($entity->getEntityTypeId());
+    return $entity->access('view', $this->currentUser, TRUE)
+      ->andIf($handler->getTranslationAccess($entity, $operation));
+  }
+
+  /**
+   * Checks if the current user may change interface translations.
+   */
+  public function interfaceAccess(): AccessResultInterface {
+    return AccessResult::allowedIfHasPermission($this->currentUser, 'translate interface');
+  }
 
   /**
    * Returns the site's default (source) language code.
