@@ -2,7 +2,7 @@
 
 /**
  * @file
- * Install/uninstall hooks for AI Content Translator.
+ * Install, update and uninstall hooks for AI Content Translator.
  */
 
 use Drupal\ai_content_translator\AiContentTranslator;
@@ -15,4 +15,14 @@ use Drupal\ai_content_translator\AiContentTranslator;
 function ai_content_translator_uninstall() {
   \Drupal::state()->delete('ai_content_translator.api_token');
   \Drupal::keyValue(AiContentTranslator::MACHINE_FLAG_COLLECTION)->deleteAll();
+}
+
+/**
+ * Adds the language code that Drupal needs to save the settings form.
+ */
+function ai_content_translator_update_11101() {
+  $settings = \Drupal::configFactory()->getEditable('ai_content_translator.settings');
+  if (!$settings->get('langcode')) {
+    $settings->set('langcode', \Drupal::languageManager()->getDefaultLanguage()->getId())->save();
+  }
 }

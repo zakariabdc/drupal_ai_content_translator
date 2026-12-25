@@ -1,3 +1,4 @@
+langcode: en
 api_endpoint: 'https://api.openai.com/v1/chat/completions'
 api_model: ''
 request_timeout: 120
