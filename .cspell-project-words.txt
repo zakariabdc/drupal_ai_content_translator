@@ -9,3 +9,6 @@ taxo
 
 # Arabic sample term in the glossary example on the settings form.
 الترجمة
+
+# French sample title in the translation access test.
+Ouvert
