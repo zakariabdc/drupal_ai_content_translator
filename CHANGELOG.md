@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.4] - 2026-12-25
+
+### Fixed
+- When a request to the API fails or the reply is incomplete, nothing is saved
+  and an error is shown. Before, the source text was saved as the translation,
+  and an overwrite replaced existing translations with it.
+- Text fields that are not translatable are left alone. Before, the translation
+  replaced their original text.
+
 ## [1.0.3] - 2026-12-25
 
 ### Fixed
@@ -69,6 +78,7 @@ First public release candidate.
 - Support for Drupal 11.1+ and Drupal 12 (hooks implemented as OOP class
   methods with autowired services).
 
+[1.0.4]: https://github.com/zakariabdc/drupal_ai_content_translator/releases/tag/1.0.4
 [1.0.3]: https://github.com/zakariabdc/drupal_ai_content_translator/releases/tag/1.0.3
 [1.0.2]: https://github.com/zakariabdc/drupal_ai_content_translator/releases/tag/1.0.2
 [1.0.1]: https://github.com/zakariabdc/ai_content_translator/releases/tag/1.0.1
