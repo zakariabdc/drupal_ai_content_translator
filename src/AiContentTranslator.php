@@ -177,31 +177,50 @@ class AiContentTranslator {
    * @param bool $force
    *   When TRUE, regenerate and overwrite an existing translation regardless
    *   of who authored it.
+   *
+   * @return bool
+   *   FALSE when the API gave no usable translation, nothing is saved then.
+   *   TRUE otherwise, also when there was nothing to do.
    */
-  public function translate(ContentEntityInterface $entity, string $lang, bool $force = FALSE): void {
+  public function translate(ContentEntityInterface $entity, string $lang, bool $force = FALSE): bool {
+    // Ask for every text first and save last. A failed request then changes
+    // nothing, not even in memory, where the next language would save it.
+    $translated = $this->requestEntityTexts($entity, $lang, $force);
+    if ($translated === NULL) {
+      return FALSE;
+    }
+    foreach ($translated as [$item, $texts]) {
+      $this->saveTranslation($item, $lang, $texts);
+    }
+    return TRUE;
+  }
+
+  /**
+   * Requests the translated texts of an entity and its paragraphs.
+   *
+   * @return array|null
+   *   Pairs of an entity and its translated texts, paragraphs before the
+   *   entity they belong to. NULL when a text could not be translated.
+   */
+  protected function requestEntityTexts(ContentEntityInterface $entity, string $lang, bool $force): ?array {
     if ($lang === $this->getSourceLangcode() || $lang === $entity->getUntranslated()->language()->getId()) {
       $this->logger->warning('Refused to translate an entity into its source language (@lang).', ['@lang' => $lang]);
-      return;
+      return [];
     }
     $language = $this->languageManager->getLanguage($lang);
     if (!$language || $language->isLocked()) {
       $this->logger->warning('Refused to translate an entity into an invalid or locked language (@lang).', ['@lang' => $lang]);
-      return;
+      return [];
     }
     if (!$force && !$this->isTranslatable($entity, $lang)) {
-      return;
+      return [];
     }
 
-    $translation = $entity->hasTranslation($lang)
-      ? $entity->getTranslation($lang)
-      : $entity->addTranslation($lang);
-
+    $translated = [];
     $raw_data = [];
-    $entity_type = $entity->getEntityTypeId();
 
-    // Pass 1: collect translatable text, copy field values, and recurse into
-    // referenced paragraphs. The recursion runs unconditionally: a container
-    // paragraph carries no text of its own but its children still need it.
+    // The recursion runs unconditionally: a container paragraph carries no text
+    // of its own but its children still need it.
     foreach ($entity->getFields() as $field_name => $field) {
       if (!$this->isTranslatableFieldName($field_name)) {
         continue;
@@ -213,7 +232,6 @@ class AiContentTranslator {
           if (!empty($field->value)) {
             $raw_data[$field_name] = $field->value;
           }
-          $translation->set($field_name, $field->getValue());
           break;
 
         case 'text':
@@ -225,7 +243,6 @@ class AiContentTranslator {
           if (!empty($field->summary)) {
             $raw_data[$field_name . '_summary'] = $field->summary;
           }
-          $translation->set($field_name, $field->getValue());
           break;
 
         case 'entity_reference':
@@ -233,12 +250,70 @@ class AiContentTranslator {
           if ($field->getFieldDefinition()->getSetting('target_type') === 'paragraph') {
             foreach ($field->referencedEntities() as $paragraph) {
               if ($paragraph instanceof ContentEntityInterface) {
-                $this->translate($paragraph, $lang, $force);
+                $children = $this->requestEntityTexts($paragraph, $lang, $force);
+                if ($children === NULL) {
+                  return NULL;
+                }
+                array_push($translated, ...$children);
               }
             }
           }
-          if ($field->getFieldDefinition()->isTranslatable()) {
-            $translation->set($field_name, $field->getValue());
+          break;
+      }
+    }
+
+    $texts = $raw_data ? $this->requestTranslation($raw_data, $lang) : [];
+    if ($texts === NULL) {
+      return NULL;
+    }
+    // Without every text, source text would be saved as a translation.
+    $missing = array_diff_key($raw_data, array_filter($texts, 'is_scalar'));
+    if ($missing) {
+      $this->logger->error('The model returned no translation for: @fields', ['@fields' => implode(', ', array_keys($missing))]);
+      return NULL;
+    }
+
+    $translated[] = [$entity, $texts];
+    return $translated;
+  }
+
+  /**
+   * Saves the translated texts of one entity as its translation.
+   */
+  protected function saveTranslation(ContentEntityInterface $entity, string $lang, array $texts): void {
+    $translation = $entity->hasTranslation($lang)
+      ? $entity->getTranslation($lang)
+      : $entity->addTranslation($lang);
+
+    $entity_type = $entity->getEntityTypeId();
+
+    foreach ($entity->getFields() as $field_name => $field) {
+      if (!$this->isTranslatableFieldName($field_name)) {
+        continue;
+      }
+      $field_type = $field->getFieldDefinition()->getType();
+      switch ($field_type) {
+        case 'string':
+        case 'string_long':
+          $translation->set($field_name, $field->getValue());
+          if (!empty($texts[$field_name])) {
+            $translation->set($field_name, $texts[$field_name]);
+          }
+          break;
+
+        case 'text':
+        case 'text_with_summary':
+        case 'text_long':
+          $translation->set($field_name, $field->getValue());
+          if (!empty($texts[$field_name])) {
+            $value = [
+              'value' => $texts[$field_name],
+              'format' => $field->format ?: 'basic_html',
+            ];
+            if (!empty($texts[$field_name . '_summary'])) {
+              $value['summary'] = $texts[$field_name . '_summary'];
+            }
+            $translation->set($field_name, $value);
           }
           break;
 
@@ -247,41 +322,6 @@ class AiContentTranslator {
             $translation->set($field_name, $field->getValue());
           }
           break;
-      }
-    }
-
-    // Pass 2: translate the collected text and write it back.
-    $data = $this->requestTranslation($raw_data, $lang);
-    if ($data !== NULL) {
-      $data = (array) $data;
-      foreach ($entity->getFields() as $field_name => $field) {
-        if (!$this->isTranslatableFieldName($field_name)) {
-          continue;
-        }
-        $field_type = $field->getFieldDefinition()->getType();
-        switch ($field_type) {
-          case 'string':
-          case 'string_long':
-            if (!empty($data[$field_name])) {
-              $translation->set($field_name, $data[$field_name]);
-            }
-            break;
-
-          case 'text':
-          case 'text_with_summary':
-          case 'text_long':
-            if (!empty($data[$field_name])) {
-              $value = [
-                'value' => $data[$field_name],
-                'format' => $field->format ?: 'basic_html',
-              ];
-              if (!empty($data[$field_name . '_summary'])) {
-                $value['summary'] = $data[$field_name . '_summary'];
-              }
-              $translation->set($field_name, $value);
-            }
-            break;
-        }
       }
     }
 
@@ -504,7 +544,7 @@ class AiContentTranslator {
     $content = preg_replace('/^```(?:json)?/i', '', $content);
     $content = preg_replace('/```$/', '', $content);
     $result = json_decode(trim($content), TRUE);
-    if (json_last_error() !== JSON_ERROR_NONE) {
+    if (!is_array($result)) {
       $this->logger->error('Model returned invalid JSON: @content', ['@content' => $content]);
       return NULL;
     }

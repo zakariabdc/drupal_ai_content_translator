@@ -54,7 +54,9 @@ function _ai_content_translator_batch_entity($entity, array $langs, $force, arra
       $context['results']['denied'] = ($context['results']['denied'] ?? 0) + 1;
       continue;
     }
-    $translator->translate($entity, $lang, (bool) $force);
+    if (!$translator->translate($entity, $lang, (bool) $force)) {
+      $context['results']['failed'] = ($context['results']['failed'] ?? 0) + 1;
+    }
   }
 }
 
@@ -116,6 +118,13 @@ function ai_content_translator_batch_finished($success, $results, $operations) {
         $results['denied'],
         '1 translation was skipped because you do not have access to it.',
         '@count translations were skipped because you do not have access to them.'
+      ));
+    }
+    if (!empty($results['failed'])) {
+      \Drupal::messenger()->addError(\Drupal::translation()->formatPlural(
+        $results['failed'],
+        '1 translation failed and was not saved. Check the logs (ai_content_translator channel).',
+        '@count translations failed and were not saved. Check the logs (ai_content_translator channel).'
       ));
     }
   }
