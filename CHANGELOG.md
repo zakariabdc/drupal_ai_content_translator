@@ -4,6 +4,21 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-12-25
+
+### Fixed
+- The settings form can now be saved on sites whose default language is English.
+  The settings had no language code, so Drupal refused to save them. Existing
+  sites need to run the database updates.
+
+## [1.0.2] - 2026-12-02
+
+### Security
+- Translating now follows the same access checks as core's translation pages,
+  for content and for interface strings. Translations the user has no access to
+  are skipped. See
+  [SA-CONTRIB-2026-383](https://www.drupal.org/sa-contrib-2026-383).
+
 ## [1.0.1] - 2026-08-10
 
 ### Fixed
@@ -54,6 +69,8 @@ First public release candidate.
 - Support for Drupal 11.1+ and Drupal 12 (hooks implemented as OOP class
   methods with autowired services).
 
+[1.0.3]: https://github.com/zakariabdc/drupal_ai_content_translator/releases/tag/1.0.3
+[1.0.2]: https://github.com/zakariabdc/drupal_ai_content_translator/releases/tag/1.0.2
 [1.0.1]: https://github.com/zakariabdc/ai_content_translator/releases/tag/1.0.1
 [1.0.0]: https://github.com/zakariabdc/ai_content_translator/releases/tag/1.0.0
 [1.0.0-rc1]: https://github.com/zakariabdc/ai_content_translator/releases/tag/1.0.0-rc1
