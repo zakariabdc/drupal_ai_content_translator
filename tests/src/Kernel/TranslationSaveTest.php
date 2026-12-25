@@ -2,6 +2,8 @@
 
 namespace Drupal\Tests\ai_content_translator\Kernel;
 
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\language\Entity\ConfigurableLanguage;
 use Drupal\node\Entity\Node;
@@ -120,6 +122,28 @@ class TranslationSaveTest extends KernelTestBase {
     $node = $this->runBatch($node, ['fr'], FALSE);
 
     $this->assertFalse($node->hasTranslation('fr'));
+  }
+
+  /**
+   * Tests a text field whose value is shared by all languages.
+   */
+  public function testSharedField(): void {
+    FieldStorageConfig::create(['field_name' => 'field_code', 'entity_type' => 'node', 'type' => 'string'])->save();
+    FieldConfig::create([
+      'field_name' => 'field_code',
+      'entity_type' => 'node',
+      'bundle' => 'page',
+      'translatable' => FALSE,
+    ])->save();
+    $node = Node::create(['type' => 'page', 'title' => 'Original', 'field_code' => 'Shared']);
+    $node->save();
+
+    $this->api->append($this->reply(['title' => 'Translated', 'field_code' => 'Changed']));
+    $node = $this->runBatch($node, ['fr'], FALSE);
+
+    $this->assertSame('Translated', $node->getTranslation('fr')->label());
+    $this->assertSame('Shared', $node->get('field_code')->value);
+    $this->assertStringNotContainsString('Shared', (string) $this->api->getLastRequest()->getBody());
   }
 
   /**

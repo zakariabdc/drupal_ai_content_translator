@@ -226,10 +226,11 @@ class AiContentTranslator {
         continue;
       }
       $field_type = $field->getFieldDefinition()->getType();
+      $translatable = $field->getFieldDefinition()->isTranslatable();
       switch ($field_type) {
         case 'string':
         case 'string_long':
-          if (!empty($field->value)) {
+          if ($translatable && !empty($field->value)) {
             $raw_data[$field_name] = $field->value;
           }
           break;
@@ -237,10 +238,10 @@ class AiContentTranslator {
         case 'text':
         case 'text_with_summary':
         case 'text_long':
-          if (!empty($field->value)) {
+          if ($translatable && !empty($field->value)) {
             $raw_data[$field_name] = $field->value;
           }
-          if (!empty($field->summary)) {
+          if ($translatable && !empty($field->summary)) {
             $raw_data[$field_name . '_summary'] = $field->summary;
           }
           break;
@@ -288,7 +289,9 @@ class AiContentTranslator {
     $entity_type = $entity->getEntityTypeId();
 
     foreach ($entity->getFields() as $field_name => $field) {
-      if (!$this->isTranslatableFieldName($field_name)) {
+      // All languages share the value of a field that is not translatable.
+      // Writing to it here would replace the original text.
+      if (!$this->isTranslatableFieldName($field_name) || !$field->getFieldDefinition()->isTranslatable()) {
         continue;
       }
       $field_type = $field->getFieldDefinition()->getType();
@@ -318,9 +321,7 @@ class AiContentTranslator {
           break;
 
         default:
-          if ($field->getFieldDefinition()->isTranslatable()) {
-            $translation->set($field_name, $field->getValue());
-          }
+          $translation->set($field_name, $field->getValue());
           break;
       }
     }

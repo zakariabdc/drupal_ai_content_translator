@@ -63,6 +63,9 @@ Or download the module into `web/modules/custom/ai_content_translator` and run
 3. Add your target languages at **Configuration → Regional and language →
    Languages**. Every enabled language except the site default automatically
    becomes a translation target.
+4. Check that the fields you want translated are set as translatable at
+   **Configuration → Regional and language → Content language and translation**.
+   All languages share the other fields, so the module leaves them alone.
 
 ## Usage
 
