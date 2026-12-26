@@ -2,6 +2,7 @@
 
 namespace Drupal\Tests\ai_content_translator\Kernel;
 
+use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\KernelTests\KernelTestBase;
@@ -9,6 +10,8 @@ use Drupal\language\Entity\ConfigurableLanguage;
 use Drupal\node\Entity\Node;
 use Drupal\node\Entity\NodeType;
 use Drupal\node\NodeInterface;
+use Drupal\taxonomy\Entity\Term;
+use Drupal\taxonomy\Entity\Vocabulary;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
@@ -39,6 +42,7 @@ class TranslationSaveTest extends KernelTestBase {
     'field',
     'text',
     'filter',
+    'taxonomy',
     'language',
     'content_translation',
     'locale',
@@ -57,6 +61,7 @@ class TranslationSaveTest extends KernelTestBase {
     parent::setUp();
     $this->installEntitySchema('user');
     $this->installEntitySchema('node');
+    $this->installEntitySchema('taxonomy_term');
     $this->installSchema('node', ['node_access']);
     $this->installConfig(['system', 'node', 'filter', 'language', 'content_translation', 'ai_content_translator']);
 
@@ -187,6 +192,26 @@ class TranslationSaveTest extends KernelTestBase {
   }
 
   /**
+   * Tests that a term is translated with its description.
+   */
+  public function testTermDescription(): void {
+    Vocabulary::create(['vid' => 'topics', 'name' => 'Topics'])->save();
+    $this->container->get('content_translation.manager')->setEnabled('taxonomy_term', 'topics', TRUE);
+    $term = Term::create([
+      'vid' => 'topics',
+      'name' => 'Original',
+      'description' => ['value' => 'Details', 'format' => 'plain_text'],
+    ]);
+    $term->save();
+
+    $this->api->append($this->capitals(...));
+    $translation = $this->runBatch($term, ['fr'], FALSE)->getTranslation('fr');
+
+    $this->assertSame('ORIGINAL', $translation->label());
+    $this->assertSame([['value' => 'DETAILS', 'format' => 'plain_text']], $translation->get('description')->getValue());
+  }
+
+  /**
    * Answers a request with the same texts in capitals.
    */
   protected function capitals(RequestInterface $request): Response {
@@ -206,17 +231,22 @@ class TranslationSaveTest extends KernelTestBase {
   }
 
   /**
-   * Runs the batch and returns the node as it was saved.
+   * Runs the batch and returns the node or term as it was saved.
    */
-  protected function runBatch(NodeInterface $node, array $langs, bool $force): NodeInterface {
+  protected function runBatch(ContentEntityInterface $entity, array $langs, bool $force): ContentEntityInterface {
     $context = [];
-    ai_content_translator_batch_node($node->id(), $langs, $force, $context);
+    if ($entity instanceof NodeInterface) {
+      ai_content_translator_batch_node($entity->id(), $langs, $force, $context);
+    }
+    else {
+      ai_content_translator_batch_term($entity->id(), $langs, $force, $context);
+    }
     ai_content_translator_batch_finished(TRUE, $context['results'], []);
     $this->assertCount(0, $this->api);
 
-    $storage = $this->container->get('entity_type.manager')->getStorage('node');
+    $storage = $this->container->get('entity_type.manager')->getStorage($entity->getEntityTypeId());
     $storage->resetCache();
-    return $storage->load($node->id());
+    return $storage->load($entity->id());
   }
 
 }

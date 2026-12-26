@@ -338,6 +338,7 @@ class AiContentTranslator {
     return $field_name === 'name'
       || $field_name === 'title'
       || $field_name === 'body'
+      || $field_name === 'description'
       || str_starts_with($field_name, 'field_');
   }
 
