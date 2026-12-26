@@ -230,19 +230,18 @@ class AiContentTranslator {
       switch ($field_type) {
         case 'string':
         case 'string_long':
-          if ($translatable && !empty($field->value)) {
-            $raw_data[$field_name] = $field->value;
-          }
-          break;
-
         case 'text':
         case 'text_with_summary':
         case 'text_long':
-          if ($translatable && !empty($field->value)) {
-            $raw_data[$field_name] = $field->value;
+          if (!$translatable) {
+            break;
           }
-          if ($translatable && !empty($field->summary)) {
-            $raw_data[$field_name . '_summary'] = $field->summary;
+          foreach ($field->getValue() as $delta => $value) {
+            foreach ($this->textKeys($field_name, $delta) as $property => $key) {
+              if (!empty($value[$property])) {
+                $raw_data[$key] = $value[$property];
+              }
+            }
           }
           break;
 
@@ -298,26 +297,21 @@ class AiContentTranslator {
       switch ($field_type) {
         case 'string':
         case 'string_long':
-          $translation->set($field_name, $field->getValue());
-          if (!empty($texts[$field_name])) {
-            $translation->set($field_name, $texts[$field_name]);
-          }
-          break;
-
         case 'text':
         case 'text_with_summary':
         case 'text_long':
-          $translation->set($field_name, $field->getValue());
-          if (!empty($texts[$field_name])) {
-            $value = [
-              'value' => $texts[$field_name],
-              'format' => $field->format ?: 'basic_html',
-            ];
-            if (!empty($texts[$field_name . '_summary'])) {
-              $value['summary'] = $texts[$field_name . '_summary'];
+          $values = $field->getValue();
+          foreach ($values as $delta => $value) {
+            foreach ($this->textKeys($field_name, $delta) as $property => $key) {
+              if (!empty($texts[$key])) {
+                $values[$delta][$property] = $texts[$key];
+              }
             }
-            $translation->set($field_name, $value);
+            if (str_starts_with($field_type, 'text') && empty($value['format'])) {
+              $values[$delta]['format'] = 'basic_html';
+            }
           }
+          $translation->set($field_name, $values);
           break;
 
         default:
@@ -345,6 +339,20 @@ class AiContentTranslator {
       || $field_name === 'title'
       || $field_name === 'body'
       || str_starts_with($field_name, 'field_');
+  }
+
+  /**
+   * Names the texts of one field value in the data sent to the API.
+   *
+   * The first value goes by the field name. The others add their position after
+   * a colon, which no field name can contain.
+   *
+   * @return array<string, string>
+   *   Property of the field value => key.
+   */
+  protected function textKeys(string $field_name, int $delta): array {
+    $key = $delta === 0 ? $field_name : $field_name . ':' . $delta;
+    return ['value' => $key, 'summary' => $key . '_summary'];
   }
 
   /**

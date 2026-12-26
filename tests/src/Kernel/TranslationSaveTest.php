@@ -16,6 +16,7 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Psr\Http\Message\RequestInterface;
 
 /**
  * Tests what a translation run saves.
@@ -144,6 +145,55 @@ class TranslationSaveTest extends KernelTestBase {
     $this->assertSame('Translated', $node->getTranslation('fr')->label());
     $this->assertSame('Shared', $node->get('field_code')->value);
     $this->assertStringNotContainsString('Shared', (string) $this->api->getLastRequest()->getBody());
+  }
+
+  /**
+   * Tests that every value of a text field is translated.
+   */
+  public function testSeveralValues(): void {
+    foreach (['field_lines' => 'string', 'field_texts' => 'text_long'] as $name => $type) {
+      FieldStorageConfig::create([
+        'field_name' => $name,
+        'entity_type' => 'node',
+        'type' => $type,
+        'cardinality' => FieldStorageConfig::CARDINALITY_UNLIMITED,
+      ])->save();
+      FieldConfig::create(['field_name' => $name, 'entity_type' => 'node', 'bundle' => 'page'])->save();
+    }
+    $lines = [['value' => 'One'], ['value' => 'Two']];
+    $texts = [
+      ['value' => 'Three', 'format' => 'plain_text'],
+      ['value' => 'Four', 'format' => 'full_html'],
+    ];
+    $node = Node::create(['type' => 'page', 'title' => 'Original', 'field_lines' => $lines, 'field_texts' => $texts]);
+    $node->save();
+
+    // The Spanish reply leaves out the second values.
+    $this->api->append(
+      $this->reply(['title' => 'Translated', 'field_lines' => 'Translated', 'field_texts' => 'Translated']),
+      $this->capitals(...),
+    );
+    $node = $this->runBatch($node, ['es', 'fr'], FALSE);
+
+    $this->assertFalse($node->hasTranslation('es'));
+    $translation = $node->getTranslation('fr');
+    $this->assertSame([['value' => 'ONE'], ['value' => 'TWO']], $translation->get('field_lines')->getValue());
+    $this->assertSame([
+      ['value' => 'THREE', 'format' => 'plain_text'],
+      ['value' => 'FOUR', 'format' => 'full_html'],
+    ], $translation->get('field_texts')->getValue());
+    $this->assertSame($lines, $node->get('field_lines')->getValue());
+    $this->assertSame($texts, $node->get('field_texts')->getValue());
+  }
+
+  /**
+   * Answers a request with the same texts in capitals.
+   */
+  protected function capitals(RequestInterface $request): Response {
+    $prompt = json_decode((string) $request->getBody())->messages[1]->content;
+    // The texts are the last line of the prompt.
+    $texts = json_decode(substr($prompt, strrpos($prompt, "\n") + 1), TRUE);
+    return $this->reply(array_map('strtoupper', $texts));
   }
 
   /**
